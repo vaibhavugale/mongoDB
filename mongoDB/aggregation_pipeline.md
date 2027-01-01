@@ -3,6 +3,7 @@
 ## Quick Revision (Read This Before Walking In)
 - **Always filter & sort first:** Put `$match` and `$sort` at the very top so MongoDB uses indexes instead of scanning the whole collection.
 - **Drop extra fields early:** Use `$project` before `$group` or `$lookup` so you aren't carrying heavy unused fields through the pipeline.
+- **`$addFields` vs `$project`:** `$project` drops unlisted fields; `$addFields` (alias `$set`) keeps all existing fields and just adds/updates the ones you specify.
 - **Limit before joining:** Never `$lookup` 100k docs and then `$limit: 10`. Sort and `$limit` first, *then* `$lookup`.
 - **100 MB RAM limit:** `$group` and `$sort` crash if a stage uses more than 100 MB RAM. Fix: pass `allowDiskUse: true` (spills to disk) or filter better upfront.
 - **`$unwind` trap:** It silently drops docs if the array is empty or missing. Add `preserveNullAndEmptyArrays: true` if you want to keep them (like a `LEFT JOIN`).
@@ -19,7 +20,8 @@ Documents go in at the top, pass through one stage at a time (filter → reshape
 | Stage | What it does | Think of it as... |
 | :--- | :--- | :--- |
 | `$match` | Filters docs | `WHERE` (put first!) |
-| `$project` | Picks, renames, or calculates fields | `SELECT` |
+| `$project` | Picks, renames, or calculates fields (drops everything else) | `SELECT` |
+| `$addFields` | Adds/updates fields while keeping all existing fields (alias: `$set`) | Computed column |
 | `$group` | Groups by a key and sums/counts/averages | `GROUP BY` |
 | `$sort` | Sorts (`1` asc, `-1` desc) | `ORDER BY` |
 | `$limit` / `$skip` | Pagination | `LIMIT` / `OFFSET` |
