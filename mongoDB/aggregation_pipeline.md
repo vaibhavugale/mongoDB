@@ -37,6 +37,93 @@ Say we have:
 
 **Task:** Get the top 5 spenders for `"DELIVERED"` orders in the last 30 days.
 
+### Sample Input Data
+
+**`orders` collection:**
+```json
+[
+  {
+    "_id": "ord_1",
+    "customerId": "cust_101",
+    "status": "DELIVERED",
+    "createdAt": "2026-12-20T10:00:00Z",
+    "items": [
+      { "productId": "p1", "qty": 2, "price": 500 },
+      { "productId": "p2", "qty": 1, "price": 200 }
+    ]
+  },
+  {
+    "_id": "ord_2",
+    "customerId": "cust_101",
+    "status": "DELIVERED",
+    "createdAt": "2026-12-25T14:30:00Z",
+    "items": [
+      { "productId": "p3", "qty": 1, "price": 300 }
+    ]
+  },
+  {
+    "_id": "ord_3",
+    "customerId": "cust_102",
+    "status": "CANCELLED",
+    "createdAt": "2026-12-26T09:00:00Z",
+    "items": [
+      { "productId": "p1", "qty": 5, "price": 500 }
+    ]
+  }
+]
+```
+
+**`customers` collection:**
+```json
+[
+  { "_id": "cust_101", "name": "Aarav", "email": "aarav@example.com", "tier": "GOLD" },
+  { "_id": "cust_102", "name": "Neha", "email": "neha@example.com", "tier": "SILVER" }
+]
+```
+
+### Sample Output
+```json
+[
+  {
+    "customerId": "cust_101",
+    "name": "Aarav",
+    "email": "aarav@example.com",
+    "tier": "GOLD",
+    "totalSpent": 1500,
+    "totalItems": 4
+  }
+]
+```
+*(Notice `ord_3` for Neha was skipped because its status is `"CANCELLED"`.)*
+
+### Field-by-Field Breakdown (What Each Part Means)
+- **`$match`:**
+  - `status: "DELIVERED"` → Keeps only delivered orders.
+  - `createdAt: { $gte: since }` → `$gte` means "greater than or equal to" (last 30 days).
+- **`$unwind: "$items"`:**
+  - The `$` before `items` tells MongoDB "read the `items` field".
+  - `ord_1` had 2 items, so `$unwind` splits it into 2 separate docs—one for `p1` and one for `p2`.
+- **`$group`:**
+  - `_id: "$customerId"` → Groups all docs with the same `customerId` into one doc.
+  - `totalSpent: { $sum: { $multiply: ["$items.qty", "$items.price"] } }` → For each unwound item, multiplies `qty * price`, then `$sum` adds them up per customer.
+  - `totalItems: { $sum: "$items.qty" }` → Adds up total item quantities per customer.
+- **`$sort: { totalSpent: -1 }` & `$limit: 5`:**
+  - `-1` = descending (highest spender first). `1` would be ascending.
+  - `$limit: 5` = keeps only the top 5 docs before doing any join.
+- **`$lookup`:**
+  - `from: "customers"` → Which collection to join.
+  - `localField: "_id"` → Field from the current pipeline doc (`customerId` became `_id` after `$group`).
+  - `foreignField: "_id"` → Matching field in `customers`.
+  - `as: "customer"` → Name of the new array field where the matched customer doc is placed.
+  - *(In the Node.js version)* `let: { custId: "$_id" }` + `$$custId` → Saves `_id` into a variable `custId` so the inner `pipeline` can filter `customers` and `$project` only `name`, `email`, `tier`.
+- **`$unwind: "$customer"`:**
+  - `$lookup` always returns an array (e.g. `customer: [{ ... }]`). `$unwind` turns it into a plain object `customer: { ... }`.
+- **`$project`:**
+  - `_id: 0` → Hides the default `_id` field.
+  - `customerId: "$_id"` → Renames `_id` to `customerId`.
+  - `totalSpent: { $round: ["$totalSpent", 2] }` → Rounds `totalSpent` to 2 decimal places.
+  - `totalItems: 1` → `1` means "keep this field as-is".
+
 ```javascript
 db.orders.aggregate([
   // 1. Filter early (uses index on { status: 1, createdAt: -1 })
