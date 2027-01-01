@@ -195,6 +195,56 @@ await db.collection("orders")
 
 ---
 
+## Sample Input & Output
+
+### Input: `orders` collection
+```json
+[
+  {
+    "_id": "ord_1",
+    "customerId": "cust_42",
+    "status": "DELIVERED",
+    "createdAt": "2026-12-20T10:00:00Z",
+    "items": [
+      { "productId": "p1", "qty": 2, "price": 500 },
+      { "productId": "p2", "qty": 1, "price": 250.5 }
+    ]
+  },
+  {
+    "_id": "ord_2",
+    "customerId": "cust_99",
+    "status": "CANCELLED",
+    "createdAt": "2026-12-21T12:00:00Z",
+    "items": [{ "productId": "p1", "qty": 1, "price": 500 }]
+  }
+]
+```
+
+### Input: `customers` collection
+```json
+[
+  { "_id": "cust_42", "name": "Aarav", "email": "aarav@example.com", "tier": "GOLD" },
+  { "_id": "cust_99", "name": "Priya", "email": "priya@example.com", "tier": "SILVER" }
+]
+```
+
+### Output (after `$match` → `$unwind` → `$group` → `$sort` → `$limit` → `$lookup` → `$project`)
+```json
+[
+  {
+    "customerId": "cust_42",
+    "name": "Aarav",
+    "email": "aarav@example.com",
+    "tier": "GOLD",
+    "totalSpent": 1250.5,
+    "totalItems": 3
+  }
+]
+```
+*(Notice `ord_2` is excluded by `$match` because its status is `"CANCELLED"`.)*
+
+---
+
 ## Pros & Cons (Quick Interview Answer)
 
 **Pros:**
