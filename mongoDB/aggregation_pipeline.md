@@ -127,6 +127,7 @@ Say we have:
 ```javascript
 db.orders.aggregate([
   // 1. Filter early (uses index on { status: 1, createdAt: -1 })
+  // Output: only ord_1 and ord_2 (ord_3 is dropped because status is "CANCELLED")
   {
     $match: {
       status: "DELIVERED",
@@ -134,8 +135,11 @@ db.orders.aggregate([
     }
   },
   // 2. Flatten items array so we can multiply qty * price
+  // Output: 3 docs (ord_1 split into 2 docs for p1 & p2; ord_2 has 1 doc for p3)
+  // e.g. { _id: "ord_1", customerId: "cust_101", items: { productId: "p1", qty: 2, price: 500 } }
   { $unwind: "$items" },
   // 3. Group by customer and sum their spend
+  // Output: { _id: "cust_101", totalSpent: 1500, totalItems: 4 }
   {
     $group: {
       _id: "$customerId",
@@ -144,9 +148,11 @@ db.orders.aggregate([
     }
   },
   // 4. Sort and take top 5 BEFORE joining customers
+  // Output: top 5 docs sorted by totalSpent desc: [{ _id: "cust_101", totalSpent: 1500, totalItems: 4 }, ...]
   { $sort: { totalSpent: -1 } },
   { $limit: 5 },
   // 5. Join with customers (only runs 5 times!)
+  // Output: { _id: "cust_101", totalSpent: 1500, totalItems: 4, customer: [{ _id: "cust_101", name: "Aarav", ... }] }
   {
     $lookup: {
       from: "customers",
@@ -156,8 +162,10 @@ db.orders.aggregate([
     }
   },
   // 6. $lookup gives an array, so flatten it to an object
+  // Output: { _id: "cust_101", totalSpent: 1500, totalItems: 4, customer: { _id: "cust_101", name: "Aarav", ... } }
   { $unwind: "$customer" },
   // 7. Shape the final output
+  // Output: { customerId: "cust_101", name: "Aarav", email: "aarav@example.com", tier: "GOLD", totalSpent: 1500, totalItems: 4 }
   {
     $project: {
       _id: 0,
